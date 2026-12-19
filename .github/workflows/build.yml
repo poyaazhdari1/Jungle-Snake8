@@ -34,7 +34,20 @@ jobs:
           mkdir -p app/src/main/assets
           mkdir -p app/src/main/java/com/arash/junglesnake
 
-          cp REAL_SNAKE_3D_apple_fx_only_restored.html app/src/main/assets/index.html
+          GAME_HTML="$(find . -type f -name 'REAL_SNAKE_3D_apple_fx_only_restored.html' -not -path './.git/*' -print -quit)"
+          if [ -z "$GAME_HTML" ]; then
+            mapfile -t HTML_FILES < <(find . -type f \( -iname '*.html' -o -iname '*.htm' \) -not -path './.git/*' -not -path './app/*' | sort)
+            if [ "${#HTML_FILES[@]}" -eq 1 ]; then
+              GAME_HTML="${HTML_FILES[0]}"
+            else
+              echo "Could not identify one game HTML file. HTML files found:"
+              printf '%s\n' "${HTML_FILES[@]}"
+              echo "Keep the game HTML in the repository and name it REAL_SNAKE_3D_apple_fx_only_restored.html, or leave exactly one HTML file."
+              exit 1
+            fi
+          fi
+          echo "Using game file: $GAME_HTML"
+          cp "$GAME_HTML" app/src/main/assets/index.html
 
           cat > settings.gradle <<'GRADLE'
           pluginManagement {
@@ -165,4 +178,5 @@ jobs:
         with:
           name: Jungle-Snake-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+
 

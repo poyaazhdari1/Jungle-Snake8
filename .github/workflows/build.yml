@@ -4,7 +4,9 @@ name: Build Jungle Snake APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches:
+      - main
+      - master
 
 jobs:
   build:
@@ -21,24 +23,48 @@ jobs:
           java-version: '17'
 
       - name: Install Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Find game HTML
         run: |
-          GAME_FILE=$(find . -type f -iname "*.html" \
-            ! -path "./.git/*" | head -n 1)
+          echo "Finding Android SDK..."
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
 
-          if [ -z "$GAME_FILE" ]; then
-            echo "ERROR: HTML game file not found"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager not found"
             exit 1
           fi
 
-          echo "Found game: $GAME_FILE"
+          echo "Using: $SDKMANAGER"
+
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
+
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Find and copy game
+        run: |
+          GAME_FILE=$(find . -type f \
+            -iname "REAL_SNAKE_3D_apple_fx_only_restored*.html" \
+            ! -path "./.git/*" | head -n 1)
+
+          if [ -z "$GAME_FILE" ]; then
+            GAME_FILE=$(find . -type f -iname "*.html" \
+              ! -path "./.git/*" | head -n 1)
+          fi
+
+          if [ -z "$GAME_FILE" ]; then
+            echo "ERROR: Game HTML file not found"
+            exit 1
+          fi
+
+          echo "Game file found: $GAME_FILE"
+
           mkdir -p app/src/main/assets
           cp "$GAME_FILE" app/src/main/assets/index.html
 
+          echo "Checking copied game..."
+          ls -lh app/src/main/assets/index.html
           test -s app/src/main/assets/index.html
-          wc -c app/src/main/assets/index.html
 
       - name: Create Android project
         run: |
@@ -52,6 +78,7 @@ jobs:
                   gradlePluginPortal()
               }
           }
+
           dependencyResolutionManagement {
               repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
               repositories {
@@ -59,6 +86,7 @@ jobs:
                   mavenCentral()
               }
           }
+
           rootProject.name = "JungleSnake"
           include(":app")
           EOF
@@ -175,8 +203,16 @@ jobs:
       - name: Verify APK
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK"
+
+          if [ ! -s "$APK" ]; then
+            echo "ERROR: APK was not created"
+            exit 1
+          fi
+
+          echo "APK size:"
           ls -lh "$APK"
+
+          echo "Checking game inside APK:"
           unzip -l "$APK" | grep "assets/index.html"
 
       - name: Upload APK
@@ -184,5 +220,6 @@ jobs:
         with:
           name: Jungle-Snake-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+
 
 

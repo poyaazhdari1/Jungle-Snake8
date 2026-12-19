@@ -19,8 +19,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found in Android SDK installation"
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Prepare Android project
         run: |
@@ -29,7 +36,7 @@ jobs:
 
           cp REAL_SNAKE_3D_apple_fx_only_restored.html app/src/main/assets/index.html
 
-          cat > settings.gradle <<'EOF'
+          cat > settings.gradle <<'GRADLE'
           pluginManagement {
               repositories {
                   google()
@@ -46,20 +53,20 @@ jobs:
           }
           rootProject.name = "JungleSnake"
           include(":app")
-          EOF
+          GRADLE
 
-          cat > build.gradle <<'EOF'
+          cat > build.gradle <<'GRADLE'
           plugins {
               id 'com.android.application' version '8.7.3' apply false
           }
-          EOF
+          GRADLE
 
-          cat > gradle.properties <<'EOF'
+          cat > gradle.properties <<'PROPS'
           org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
           android.useAndroidX=true
-          EOF
+          PROPS
 
-          cat > app/build.gradle <<'EOF'
+          cat > app/build.gradle <<'GRADLE'
           plugins {
               id 'com.android.application'
           }
@@ -76,9 +83,9 @@ jobs:
                   versionName '1.0'
               }
           }
-          EOF
+          GRADLE
 
-          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          cat > app/src/main/AndroidManifest.xml <<'MANIFEST'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <application
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
@@ -97,9 +104,9 @@ jobs:
                   </activity>
               </application>
           </manifest>
-          EOF
+          MANIFEST
 
-          cat > app/src/main/java/com/arash/junglesnake/MainActivity.java <<'EOF'
+          cat > app/src/main/java/com/arash/junglesnake/MainActivity.java <<'JAVA'
           package com.arash.junglesnake;
 
           import android.app.Activity;
@@ -115,7 +122,6 @@ jobs:
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
-
                   getWindow().getDecorView().setSystemUiVisibility(
                       View.SYSTEM_UI_FLAG_FULLSCREEN
                       | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -124,15 +130,12 @@ jobs:
                       | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                       | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                   );
-
                   game = new WebView(this);
                   setContentView(game);
-
                   WebSettings settings = game.getSettings();
                   settings.setJavaScriptEnabled(true);
                   settings.setDomStorageEnabled(true);
                   settings.setMediaPlaybackRequiresUserGesture(false);
-
                   game.setWebViewClient(new WebViewClient());
                   game.loadUrl("file:///android_asset/index.html");
               }
@@ -146,7 +149,7 @@ jobs:
                   }
               }
           }
-          EOF
+          JAVA
 
       - name: Install Gradle
         run: |
@@ -162,3 +165,4 @@ jobs:
         with:
           name: Jungle-Snake-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+

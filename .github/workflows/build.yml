@@ -1,3 +1,4 @@
+
 name: Build Jungle Snake APK
 
 on:
@@ -19,37 +20,31 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK packages
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Find game HTML
         run: |
-          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort | tail -n 1)"
-          if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager not found in Android SDK installation"
+          GAME_FILE=$(find . -type f -iname "*.html" \
+            ! -path "./.git/*" | head -n 1)
+
+          if [ -z "$GAME_FILE" ]; then
+            echo "ERROR: HTML game file not found"
             exit 1
           fi
-          yes | "$SDKMANAGER" --licenses >/dev/null
-          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Prepare Android project
-        run: |
+          echo "Found game: $GAME_FILE"
           mkdir -p app/src/main/assets
+          cp "$GAME_FILE" app/src/main/assets/index.html
+
+          test -s app/src/main/assets/index.html
+          wc -c app/src/main/assets/index.html
+
+      - name: Create Android project
+        run: |
           mkdir -p app/src/main/java/com/arash/junglesnake
 
-          GAME_HTML="$(find . -type f -name 'REAL_SNAKE_3D_apple_fx_only_restored.html' -not -path './.git/*' -print -quit)"
-          if [ -z "$GAME_HTML" ]; then
-            mapfile -t HTML_FILES < <(find . -type f \( -iname '*.html' -o -iname '*.htm' \) -not -path './.git/*' -not -path './app/*' | sort)
-            if [ "${#HTML_FILES[@]}" -eq 1 ]; then
-              GAME_HTML="${HTML_FILES[0]}"
-            else
-              echo "Could not identify one game HTML file. HTML files found:"
-              printf '%s\n' "${HTML_FILES[@]}"
-              echo "Keep the game HTML in the repository and name it REAL_SNAKE_3D_apple_fx_only_restored.html, or leave exactly one HTML file."
-              exit 1
-            fi
-          fi
-          echo "Using game file: $GAME_HTML"
-          cp "$GAME_HTML" app/src/main/assets/index.html
-
-          cat > settings.gradle <<'GRADLE'
+          cat > settings.gradle <<'EOF'
           pluginManagement {
               repositories {
                   google()
@@ -66,20 +61,20 @@ jobs:
           }
           rootProject.name = "JungleSnake"
           include(":app")
-          GRADLE
+          EOF
 
-          cat > build.gradle <<'GRADLE'
+          cat > build.gradle <<'EOF'
           plugins {
               id 'com.android.application' version '8.7.3' apply false
           }
-          GRADLE
+          EOF
 
-          cat > gradle.properties <<'PROPS'
+          cat > gradle.properties <<'EOF'
           org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
           android.useAndroidX=true
-          PROPS
+          EOF
 
-          cat > app/build.gradle <<'GRADLE'
+          cat > app/build.gradle <<'EOF'
           plugins {
               id 'com.android.application'
           }
@@ -96,9 +91,9 @@ jobs:
                   versionName '1.0'
               }
           }
-          GRADLE
+          EOF
 
-          cat > app/src/main/AndroidManifest.xml <<'MANIFEST'
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <application
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
@@ -117,9 +112,9 @@ jobs:
                   </activity>
               </application>
           </manifest>
-          MANIFEST
+          EOF
 
-          cat > app/src/main/java/com/arash/junglesnake/MainActivity.java <<'JAVA'
+          cat > app/src/main/java/com/arash/junglesnake/MainActivity.java <<'EOF'
           package com.arash.junglesnake;
 
           import android.app.Activity;
@@ -135,6 +130,7 @@ jobs:
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
+
                   getWindow().getDecorView().setSystemUiVisibility(
                       View.SYSTEM_UI_FLAG_FULLSCREEN
                       | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -143,12 +139,15 @@ jobs:
                       | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                       | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                   );
+
                   game = new WebView(this);
                   setContentView(game);
+
                   WebSettings settings = game.getSettings();
                   settings.setJavaScriptEnabled(true);
                   settings.setDomStorageEnabled(true);
                   settings.setMediaPlaybackRequiresUserGesture(false);
+
                   game.setWebViewClient(new WebViewClient());
                   game.loadUrl("file:///android_asset/index.html");
               }
@@ -162,7 +161,7 @@ jobs:
                   }
               }
           }
-          JAVA
+          EOF
 
       - name: Install Gradle
         run: |
@@ -172,6 +171,13 @@ jobs:
 
       - name: Build APK
         run: gradle assembleDebug
+
+      - name: Verify APK
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          ls -lh "$APK"
+          unzip -l "$APK" | grep "assets/index.html"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

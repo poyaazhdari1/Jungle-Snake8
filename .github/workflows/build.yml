@@ -1,19 +1,17 @@
-
-name: Build Jungle Snake APK
+name: Build REAL SNAKE 3D Release APK
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-      - master
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Get game files
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Install Java
@@ -25,35 +23,30 @@ jobs:
       - name: Install Android SDK
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
-
           if [ -z "$SDKMANAGER" ]; then
             echo "ERROR: sdkmanager not found"
             exit 1
           fi
-
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Find and copy game
+      - name: Find and copy original game
         run: |
           GAME_FILE=$(find . -type f \
             -iname "REAL_SNAKE_3D_apple_fx_only_restored*.html" \
             ! -path "./.git/*" | head -n 1)
 
           if [ -z "$GAME_FILE" ]; then
-            echo "ERROR: Game HTML not found"
+            echo "ERROR: Original game HTML not found"
             exit 1
           fi
 
           mkdir -p app/src/main/assets
           cp "$GAME_FILE" app/src/main/assets/index.html
-
           test -s app/src/main/assets/index.html
-          wc -c app/src/main/assets/index.html
 
       - name: Create Android project
         run: |
@@ -102,8 +95,24 @@ jobs:
                   applicationId 'com.arash.junglesnake'
                   minSdk 23
                   targetSdk 35
-                  versionCode 2
-                  versionName '2.0'
+                  versionCode 3
+                  versionName '3.0'
+              }
+
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled false
+                  }
               }
           }
           EOF
@@ -112,7 +121,7 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <application
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
-                  android:label="Jungle Snake"
+                  android:label="REAL SNAKE 3D"
                   android:usesCleartextTraffic="true"
                   android:hardwareAccelerated="true">
                   <activity
@@ -184,12 +193,35 @@ jobs:
           unzip -q gradle-8.9-bin.zip
           echo "$PWD/gradle-8.9/bin" >> "$GITHUB_PATH"
 
-      - name: Build APK
-        run: gradle assembleDebug
+      - name: Decode signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "ERROR: Signing key secret is missing"
+            exit 1
+          fi
+
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+          test -s "$RUNNER_TEMP/release.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+
+      - name: Build Release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "ERROR: One or more signing secrets are missing"
+            exit 1
+          fi
+
+          gradle assembleRelease
 
       - name: Verify APK
         run: |
-          APK="app/build/outputs/apk/debug/app-debug.apk"
+          APK="app/build/outputs/apk/release/app-release.apk"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
 
           test -s "$APK"
@@ -197,12 +229,10 @@ jobs:
           unzip -l "$APK" | grep "assets/index.html"
           ls -lh "$APK"
 
-      - name: Upload APK
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: Jungle-Snake-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
-
-
-
+          name: REAL-SNAKE-3D-RELEASE
+          path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 14
 
